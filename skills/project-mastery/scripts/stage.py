@@ -64,14 +64,18 @@ def _rank(name):
             path.suffix in _HEADERS, len(path.parts), name)
 
 
-def _has_logic(path, stamp):
+def _has_logic(root, name, stamp):
     # This is a bounded hint. Let the agent check the selected paths before teaching.
+    path = root / name
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         with os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0)), "rb") as f:
             info = os.fstat(f.fileno())
-            if not stat.S_ISREG(info.st_mode) or stamp != (
-                    info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns):
+            opened = info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+            # Windows can report different ctime values for a path and its open descriptor.
+            # Recheck the full path stamp with the original API, including the directory chain.
+            if (not stat.S_ISREG(info.st_mode) or opened != stamp[:4]
+                    or _stamp(root, name) != stamp):
                 return False
             raw = f.read(8192)
     except OSError:
@@ -141,7 +145,7 @@ def detect(root: Path, *, loose=False) -> dict:
             stamp = _stamp(root, name)
             if stamp is None or (kind == "documents" and not stamp[2]):
                 continue
-            if kind == "sources" and not implemented and _has_logic(root / name, stamp):
+            if kind == "sources" and not implemented and _has_logic(root, name, stamp):
                 implemented = True
                 selected.insert(0, name)
             else:

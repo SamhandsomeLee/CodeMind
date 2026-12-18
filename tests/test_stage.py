@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -104,10 +105,28 @@ class StageTests(unittest.TestCase):
                            ("app.ts", "export const now = () => Date.now();"),
                            ("main.go", "package main\nfunc main() { start() }"),
                            ("Core/Src/filter.c", "void sample() { push(read()); }")):
+            path = self.write(name, text)
             with self.subTest(name=name):
-                path = self.write(name, text)
                 self.assertEqual(self.expect("implementation")["sources"], [name])
-                path.unlink()
+            path.unlink()
+
+    def test_descriptor_ctime_uses_the_path_recheck(self):
+        name = "src/main.py"
+        source = self.write(name, "def run():\n    return read_sensor()\n")
+        info = source.lstat()
+        opened = SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev, st_ino=info.st_ino,
+                                 st_size=info.st_size, st_mtime_ns=info.st_mtime_ns,
+                                 st_ctime_ns=info.st_ctime_ns + 1)
+        with patch.object(stage.os, "fstat", return_value=opened):
+            self.assertEqual(stage.detect(self.root, loose=True)["stage"], "implementation")
+
+            stamp = stage._stamp(self.root, name)
+            changed = (*stamp[:4], stamp[4] + 1)
+            with patch.object(stage, "_stamp", side_effect=(stamp, changed)):
+                self.assertEqual(stage.detect(self.root, loose=True)["stage"], "scaffold")
+
+            opened.st_ino += 1
+            self.assertEqual(stage.detect(self.root, loose=True)["stage"], "scaffold")
 
     def test_exclusions_even_if_the_index_has_a_vendor_library(self):
         self.write(".gitignore", "local/\n")
