@@ -1,0 +1,4 @@
+interface:
+  display_name: "CodeMind · 接手演练"
+  short_description: "用源码和测试设计一道预测、定位或改动任务，核验独立接手能力"
+  default_prompt: "用 $project-challenge 验证我能否独立定位当前模块的一个问题。"

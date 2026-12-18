@@ -1,0 +1,4 @@
+interface:
+  display_name: "CodeMind · 项目带读"
+  short_description: "从一条真实业务链路入手，逐步建立项目地图并记录学习断点"
+  default_prompt: "用 $project-mentor 带我接手当前项目，从一个真实验收场景开始。"

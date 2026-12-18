@@ -1,0 +1,4 @@
+interface:
+  display_name: "CodeMind · 开发跟进"
+  short_description: "对比可见的版本与工作区变化，只提醒会改变理解和调试决策的部分"
+  default_prompt: "用 $project-observer 检查我的项目理解有哪些需要更新。"
