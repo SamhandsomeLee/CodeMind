@@ -1,4 +1,4 @@
 interface:
   display_name: "CodeMind · 掌握当前项目"
-  short_description: "说一句想掌握项目，自动衔接源码带读、变化跟进和独立演练"
-  default_prompt: "用 $project-mastery 带我完整掌握当前项目。"
+  short_description: "自动识别新旧项目，从需求跟到源码，按你的理解进度安排下一步"
+  default_prompt: "$project-mastery 我要完整掌握当前项目。"

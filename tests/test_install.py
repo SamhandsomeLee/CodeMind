@@ -17,9 +17,12 @@ ORIGINAL = ("project-mentor", "project-observer", "project-challenge")
 BASE = ("agents/openai.yaml", "references/state.md", "scripts/codemind.py", "SKILL.md")
 V1_FILES = {Path(name) / rel for name in ORIGINAL for rel in BASE}
 V1_FILES.add(Path("project-observer/scripts/worktree.py"))
-MASTERY_FILES = {Path("project-mastery") / rel for rel in (
+MASTERY_V2 = {Path("project-mastery") / rel for rel in (
     *BASE, "scripts/worktree.py", "scripts/route.py", "references/mentor.md",
     "references/observer.md", "references/challenge.md",
+)}
+MASTERY_FILES = MASTERY_V2 | {Path("project-mastery") / rel for rel in (
+    "scripts/stage.py", "scripts/development.py", "references/development.md",
 )}
 
 
@@ -71,6 +74,86 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), original)
         for rel in MASTERY_FILES:
             self.assertEqual((self.dest / rel).read_bytes(), (self.source / rel).read_bytes())
+
+    def stock_v2(self):
+        # Exercise the upgrade from a source archive without requiring Git history.
+        mastery = self.dest / "project-mastery"
+        old = {}
+        for rel in MASTERY_V2:
+            path = self.dest / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = b"v2:" + rel.as_posix().encode()
+            path.write_bytes(data)
+            old[path.relative_to(mastery).as_posix()] = data
+        settings = mock.patch.multiple(installer, SOURCE=self.source,
+                                       MASTERY_V2=installer.fingerprint(old))
+        settings.start()
+        self.addCleanup(settings.stop)
+        return mastery
+
+    def test_v2_upgrade_preview_backup_and_repeat(self):
+        mastery = self.stock_v2()
+        cache = mastery / "scripts/__pycache__/route.cpython-311.pyc"
+        cache.parent.mkdir()
+        cache.write_bytes(b"cache")
+        with mock.patch("builtins.print") as output:
+            installer.install(self.dest)
+            self.assertIn("UPGRADE", str(output.call_args_list))
+            self.assertEqual(list(self.dest.parent.iterdir()), [self.dest])
+            self.assertEqual(list(self.dest.iterdir()), [mastery])
+            installer.install(self.dest, apply=True)
+            self.assertIn("BACKUP", str(output.call_args_list))
+            installer.install(self.dest, apply=True)
+        folder, = self.dest.parent.glob(".codemind-backup-v0.2.0-*")
+        for rel in MASTERY_V2:
+            self.assertEqual((folder / rel).read_bytes(), b"v2:" + rel.as_posix().encode())
+        self.assertEqual((folder / cache.relative_to(self.dest)).read_bytes(), b"cache")
+        for rel in MASTERY_FILES | V1_FILES:
+            self.assertEqual((self.dest / rel).read_bytes(), (self.source / rel).read_bytes())
+
+    def test_v2_upgrade_rejects_edits_extra_files_and_unexpected_cache(self):
+        mastery = self.stock_v2()
+        for rel in ("notes.md", "scripts/__pycache__/notes.txt", "SKILL.md"):
+            path = mastery / rel
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"local")
+            with mock.patch("builtins.print"), self.assertRaisesRegex(ValueError, "Conflict"):
+                installer.install(self.dest, apply=True)
+            self.assertEqual(path.read_bytes(), b"local")
+            self.assertEqual(list(self.dest.iterdir()), [mastery])
+            path.unlink()
+
+    def test_v2_upgrade_restores_original_on_failed_swap(self):
+        mastery = self.stock_v2()
+        original = Path.rename
+
+        def fail_swap(path, target):
+            if path.name == "incoming":
+                raise OSError("swap failed")
+            return original(path, target)
+
+        with mock.patch.object(Path, "rename", fail_swap), mock.patch("builtins.print"), \
+                self.assertRaisesRegex(OSError, "swap failed"):
+            installer.install(self.dest, apply=True)
+        self.assertEqual(list(self.dest.parent.iterdir()), [self.dest])
+        self.assertEqual(list(self.dest.iterdir()), [mastery])
+        for rel in MASTERY_V2:
+            self.assertEqual((self.dest / rel).read_bytes(), b"v2:" + rel.as_posix().encode())
+
+    def test_v2_upgrade_rechecks_before_replacing(self):
+        mastery = self.stock_v2()
+        original = Path.rename
+
+        def concurrent_edit(path, target):
+            if path == mastery:
+                (path / "SKILL.md").write_bytes(b"late edit")
+            return original(path, target)
+
+        with mock.patch.object(Path, "rename", concurrent_edit), mock.patch("builtins.print"), \
+                self.assertRaisesRegex(ValueError, "changed during upgrade"):
+            installer.install(self.dest, apply=True)
+        self.assertEqual(list(self.dest.iterdir()), [mastery])
+        self.assertEqual((mastery / "SKILL.md").read_bytes(), b"late edit")
 
     def test_custom_mastery_blocks_install_before_any_write(self):
         shutil.copytree(self.source / "project-mastery", self.dest / "project-mastery")
