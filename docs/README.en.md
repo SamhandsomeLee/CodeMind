@@ -1,47 +1,48 @@
-# CodeMind v0.1
+# CodeMind v0.2.0
 
-A set of three Codex skills to help a human keep up with a changing codebase. Start with one real decision, inspect the implementation and a test, and check whether you can predict a new case. [中文](../README.md) · [MIT](../LICENSE)
+Learn a changing codebase in one Codex conversation. [中文](../README.md) · [MIT](../LICENSE) · [Original v0.1.0 release](https://github.com/SamhandsomeLee/CodeMind/releases/tag/v0.1.0)
+
+Open the project you want to study and say **“I want to fully understand this project.”** Automatic skill selection can vary. If Codex misses the request, use one explicit prompt.
+
+```text
+$project-mastery I want to fully understand this project.
+```
+
+[Project Mastery](../skills/project-mastery/SKILL.md) coordinates three roles on demand in the same conversation. In a fresh worktree it takes a baseline, maps the project and starts with one real decision. Answer in your own words. On a later visit, ask to resume. CodeMind checks for changes that could affect what you learned and can pick up an unanswered question.
+
+You can still call each role directly.
 
 | Skill | Example request |
 | --- | --- |
-| [project-mentor](../skills/project-mentor/SKILL.md) | Map this project and teach me the first decision behind a real acceptance scenario. |
-| [project-observer](../skills/project-observer/SKILL.md) | Which of my previous assumptions would change how I debug this now? |
-| [project-challenge](../skills/project-challenge/SKILL.md) | Give me one unfamiliar failure to locate. Wait for my prediction before revealing the evidence. |
+| [`$project-mentor`](../skills/project-mentor/SKILL.md) | Trace one request to the code that decides its outcome. |
+| [`$project-observer`](../skills/project-observer/SKILL.md) | Which of my assumptions should I revisit after these edits? |
+| [`$project-challenge`](../skills/project-challenge/SKILL.md) | Give me a new failure to diagnose. Wait for my prediction. |
 
-## Run locally
+## Install or upgrade
 
-Use a Codex environment with access to local skills, a shell, Git and Python 3.9 or later. No Python packages are required. Skip installation if the three skills are already present. From the root of this checkout run the preview and then install.
+Use a Codex environment with local skills, a shell, Git and Python 3.9+. No third-party Python packages are required. If all four skills are already available, skip installation. Avoid installing the same skills in multiple locations.
+
+From the CodeMind checkout, preview the changes and apply them.
 
 ```sh
 python tools/install.py
 python tools/install.py --apply
 ```
 
-The default target is `~/.agents/skills`. Use `--dest PATH` to choose another skills directory. Installation skips identical contents and stops on conflicts. Back up and move your own edited folders before upgrading. Remove the three installed folders to uninstall. Learning records are separate.
+The installer defaults to `~/.agents/skills`. Use `--dest PATH` for another directory. When upgrading an unmodified v0.1.0 installation in that directory, it skips the three identical skills and adds only the coordinator. Conflicts stop installation before any writes. Back up customizations before moving conflicting folders. To uninstall, remove the installed skill folders. Learning records remain separate.
 
-Open the project you want to study. Run these in turn in the same working tree and execution environment.
+## Local progress and privacy
 
-```text
-$project-observer Take a baseline. Treat pre-existing edits as the starting point.
-$project-mentor Teach one behavior through an acceptance example. Save my place.
-$project-challenge Resume my open exercise or give me a fresh variant.
-$project-observer Compare current changes with my earlier assumptions.
-```
+The four skills share the [v1 state protocol](../skills/project-mentor/references/state.md). Existing records need no migration. CodeMind tracks evidence for explaining, predicting, locating, designing and implementing separately. Changes can flag earlier conclusions for review without erasing the evidence. Recording an independent implementation requires an observed change and a test outcome.
 
-## State, privacy and limitations
+Use the same machine, user, worktree path and state directory to resume across conversations. Records are plain text under `~/.codemind/v1/` on the execution host. Set `CODEMIND_HOME` to an absolute directory outside the project to override the parent. Moving a checkout or changing worktrees gives a separate history. Isolate old records before reusing a path for another project.
 
-Each skill carries the same [state protocol](../skills/project-mentor/references/state.md) and helper. Observer adds a read-only Git sampler. Separate evidence is tracked for explaining, predicting, locating, designing and implementing. A new observation can flag a previously verified topic without erasing evidence. Acknowledging an update does not recertify it. Implementation requires an observed change and test evidence, as judged by the human and agent.
+The scripts make no network calls. File names and short notes may still be sensitive. Model and host settings govern the context you share. Use trusted projects only.
 
-Records are plain text under `~/.codemind/v1` on the execution host. Set an absolute `CODEMIND_HOME` outside the project to override the parent. Preferences are opt-in. A normalized absolute checkout path identifies each project. Moving a checkout, another device, or a different worktree gives a separate history. Back up or move records before reusing a path for an unrelated repository. Scripts make no network calls. File names and short notes can still be sensitive. The model and host process the context you provide according to their own settings. Use trusted repositories only.
+## Limits
 
-These skills run on request. They cannot supply by themselves:
+- Checks run on request. Background notifications, a persistent sidebar and reliable attribution of other agents’ edits need host integration.
+- Git snapshots can miss changes undone between checks. The scanner excludes submodules and common generated or sensitive paths. These filters cannot catch every secret. Large worktrees can be expensive to sample.
+- CodeMind does not run project tests automatically or independently prove mastery. Review evidence and try unfamiliar cases. Cross-device progress requires separate synchronization.
 
-- Background scheduling or push notifications. A host scheduler or event listener must wake the observer.
-- Reliable attribution or an event stream from the main agent. Endpoint snapshots miss intermediate edits undone between observations. A host event API or authorized execution log is needed.
-- An always-on sidebar and inline editor overlays. They require an editor or desktop integration.
-- Cross-device identity, synchronization and merging. These need explicit project identity and user-controlled storage.
-- Proof of independent mastery or a speed guarantee. Independent execution, transfer tasks and measured overhead need evaluation outside the skill.
-
-The scanner skips common sensitive and generated paths and does not traverse submodules. These filters do not identify every sensitive file. The prior dirty contents are not retained. Snapshots can consume noticeable resources on large working trees.
-
-Run `python -B -m unittest discover -s tests -v` from this repository. Tests use disposable projects. Keep all three copies of the shared runtime and protocol identical. Please omit personal records, private paths and proprietary code from issue reports.
+To test CodeMind itself, run `python -B -m unittest discover -s tests -v` from this checkout. Tests use disposable projects. Please omit personal records, private paths and proprietary code from issue reports.
